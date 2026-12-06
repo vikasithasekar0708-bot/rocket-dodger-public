@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>ROCKET DODGER – Space Adventure</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon" aria-label="Rocket Dodger logo">
+          <span class="logo-orbit"></span>
+          <span class="logo-rocket">▲</span>
+          <span class="logo-star">✦</span>
+        </span>
+        <div>
+          <h1>ROCKET DODGER</h1>
+          <p>SPACE ADVENTURE</p>
+        </div>
+      </div>
+
+      <div class="hud">
+        <div class="stat"><span>LEVEL</span><strong id="levelValue">1</strong></div>
+        <div class="stat"><span>SCORE</span><strong id="scoreValue">0</strong></div>
+        <div class="stat"><span>● COIN SCORE</span><strong id="coinValue">0</strong></div>
+        <div class="stat"><span>◆ DIAMOND SCORE</span><strong id="diamondValue">0</strong></div>
+        <div class="stat"><span>HIGH SCORE</span><strong id="highScoreValue">0</strong></div>
+        <div class="stat time"><span>TIME</span><strong id="timeValue">30</strong></div>
+      </div>
+
+      <div class="actions">
+        <button id="pauseBtn" class="icon-btn" aria-label="Pause game">Ⅱ</button>
+        <button id="restartBtn" class="icon-btn" aria-label="Restart game">↻</button>
+        <button id="musicBtn" class="icon-btn music-btn" aria-label="Mute music">♪</button>
+      </div>
+    </header>
+
+    <section class="game-stage" id="gameStage">
+      <canvas id="gameCanvas" width="960" height="600" aria-label="Rocket Dodger game canvas"></canvas>
+
+      <div class="overlay active" id="startOverlay">
+        <div class="panel">
+          <div class="panel-planet"></div>
+          <p class="eyebrow">MISSION CONTROL</p>
+          <h2>READY FOR<br><span>LAUNCH?</span></h2>
+          <p class="mission-copy">Dodge every obstacle and survive the deep-space trial.</p>
+          <button class="primary-btn" id="startBtn">START MISSION</button>
+          <div class="control-hint"><b>← →</b> or <b>A D</b> to move</div>
+        </div>
+      </div>
+
+      <div class="overlay" id="pauseOverlay">
+        <div class="panel compact">
+          <p class="eyebrow">MISSION PAUSED</p>
+          <h2>FLIGHT<br><span>ON HOLD</span></h2>
+          <button class="primary-btn" id="resumeBtn">RESUME</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="levelOverlay">
+        <div class="panel compact">
+          <p class="eyebrow" id="levelEyebrow">SECTOR CLEARED</p>
+          <h2 id="levelTitle">LEVEL 1<br><span>COMPLETE</span></h2>
+          <p class="mission-copy" id="levelCopy">Training complete. Brace for hard difficulty.</p>
+          <button class="primary-btn" id="nextBtn">ENTER LEVEL 2</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="gameOverOverlay">
+        <div class="panel compact">
+          <p class="eyebrow">MISSION FAILED</p>
+          <h2>ROCKET<br><span>DESTROYED</span></h2>
+          <p class="final-score">SCORE <strong id="finalScore">0</strong></p>
+          <button class="primary-btn" id="retryBtn">TRY AGAIN</button>
+        </div>
+      </div>
+
+      <div class="touch-controls" aria-label="Touch controls">
+        <button id="leftBtn" aria-label="Move left">◀</button>
+        <button id="rightBtn" aria-label="Move right">▶</button>
+      </div>
+    </section>
+
+    <footer>
+      <span><i class="dot"></i> SYSTEMS ONLINE</span>
+      <span class="footer-tip">ARROW KEYS / WASD</span>
+    </footer>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
