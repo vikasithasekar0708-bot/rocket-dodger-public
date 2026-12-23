@@ -10,6 +10,7 @@
   let mouse = {x: W/2, y: H/2, active:false, down:false};
   let batteryA = 100, batteryB = 100, alignment = 0, targetBearing = 0;
   let dashLocked = false, levelFlash = 0, pointerAngle = 0;
+  let compassNeedleAngle = -Math.PI/2, compassCurrentDegrees = 0, compassTargetDegrees = 0;
 
   const ui = {
     level:$('levelValue'), route:$('routeValue'), score:$('scoreValue'), time:$('timeValue'),
@@ -42,6 +43,9 @@
     if(level===2){
       storms=[{x:330,y:330,r:70,phase:0},{x:680,y:155,r:58,phase:1.4},{x:720,y:490,r:62,phase:2.1}];
     }
+    targetBearing=bearingToTarget(currentTarget());
+    compassNeedleAngle=player.angle;
+    updateCompassHud(0);
     ui.level.textContent=level; ui.score.textContent=score;
     updateRoute(); updateBatteryHud();
   }
@@ -76,6 +80,13 @@
   function currentTarget(){return targets.find(t=>t.active)||targets[targets.length-1];}
   function bearingToTarget(t){return Math.atan2(t.y-player.y,t.x-player.x);}
   function normalizeAngle(a){while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a;}
+  function compassDegrees(angle){return (Math.round(((angle+Math.PI/2)*180/Math.PI)%360)+360)%360;}
+  function updateCompassHud(dt){
+    if(!player)return;
+    compassNeedleAngle+=normalizeAngle(player.angle-compassNeedleAngle)*Math.min(1,dt*6);
+    compassCurrentDegrees=compassDegrees(player.angle);
+    compassTargetDegrees=compassDegrees(targetBearing);
+  }
   function updateRoute(){if(ui.route)ui.route.textContent=`${targets.filter(t=>t.completed).length}/${targets.length}`;}
   function updateBatteryHud(){
     ui.a.style.width=`${batteryA}%`;ui.b.style.width=`${batteryB}%`;
@@ -108,6 +119,7 @@
     if((dx||dy)&&!mouse.active){
       player.angle=Math.atan2(dy,dx);
     }
+    updateCompassHud(dt);
 
     const difference=Math.abs(normalizeAngle(player.angle-targetBearing));
     alignment += ((difference<0.22?1:0)-alignment)*Math.min(1,dt*3);
@@ -199,12 +211,52 @@
     ctx.fillStyle='#9d5e45';ctx.fillRect(-10,-4,20,21);ctx.strokeStyle='#f1d68c';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(0,15);ctx.stroke();
     ctx.fillStyle='#e6bf68';ctx.beginPath();ctx.moveTo(2,-15);ctx.lineTo(2,8);ctx.lineTo(13,-2);ctx.closePath();ctx.fill();ctx.restore();
   }
-  function drawSextantHud(){
-    const cx=132,cy=H-128,r=68;
-    ctx.save();ctx.translate(cx,cy);ctx.fillStyle='rgba(7,43,50,.82)';ctx.strokeStyle='#d9dfc1';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill();ctx.stroke();
-    ctx.strokeStyle='rgba(224,239,216,.28)';ctx.lineWidth=1;for(let i=0;i<24;i++){const a=i*Math.PI/12;ctx.beginPath();ctx.moveTo(Math.cos(a)*(r-12),Math.sin(a)*(r-12));ctx.lineTo(Math.cos(a)*(r-3),Math.sin(a)*(r-3));ctx.stroke();}
-    ctx.rotate(targetBearing);ctx.strokeStyle='#f2d580';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,-r*.78);ctx.lineTo(0,r*.78);ctx.stroke();ctx.fillStyle='#f2d580';ctx.beginPath();ctx.moveTo(0,-r);ctx.lineTo(-7,-r+12);ctx.lineTo(7,-r+12);ctx.closePath();ctx.fill();
-    ctx.rotate(-targetBearing+player.angle);ctx.strokeStyle=alignment>.85?'#72d5a4':'#f0806d';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,-r*.65);ctx.lineTo(0,r*.65);ctx.stroke();
+  function drawCompassHud(){
+    const cx=91,cy=103,r=63;
+    const compassScaleY=(canvas.width/W)/(canvas.height/H);
+    ctx.save();ctx.translate(cx,cy);ctx.scale(1,compassScaleY);
+    ctx.shadowColor='rgba(3,19,25,.5)';ctx.shadowBlur=14;ctx.shadowOffsetY=5;
+    const caseFill=ctx.createRadialGradient(-18,-24,5,0,0,r+4);caseFill.addColorStop(0,'rgba(24,73,78,.97)');caseFill.addColorStop(1,'rgba(5,30,39,.97)');
+    ctx.fillStyle=caseFill;ctx.beginPath();ctx.arc(0,0,r+5,0,Math.PI*2);ctx.fill();ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+    const metal=ctx.createLinearGradient(-r,-r,r,r);metal.addColorStop(0,'#fff0b4');metal.addColorStop(.35,'#c99c4e');metal.addColorStop(.68,'#f8dfa0');metal.addColorStop(1,'#886333');
+    ctx.strokeStyle=metal;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(0,0,r+3,0,Math.PI*2);ctx.stroke();
+    ctx.strokeStyle='rgba(255,239,188,.62)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(0,0,r-4,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle='rgba(225,237,211,.08)';ctx.beginPath();ctx.arc(0,0,r-7,0,Math.PI*2);ctx.fill();
+
+    for(let degree=0;degree<360;degree+=5){
+      const a=(degree-90)*Math.PI/180,major=degree%30===0,medium=degree%10===0;
+      const inner=r-(major?15:medium?11:7),outer=r-5;
+      ctx.strokeStyle=major?'rgba(255,231,165,.95)':medium?'rgba(226,233,206,.7)':'rgba(226,233,206,.38)';
+      ctx.lineWidth=major?1.5:1;ctx.beginPath();ctx.moveTo(Math.cos(a)*inner,Math.sin(a)*inner);ctx.lineTo(Math.cos(a)*outer,Math.sin(a)*outer);ctx.stroke();
+      if(major){ctx.fillStyle='rgba(246,227,177,.76)';ctx.font='600 6px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(degree).padStart(3,'0'),Math.cos(a)*(r-21),Math.sin(a)*(r-21));}
+    }
+    ctx.strokeStyle='rgba(244,215,145,.24)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(0,0,r-27,0,Math.PI*2);ctx.stroke();
+    const directions=[['N',0],['NE',45],['E',90],['SE',135],['S',180],['SW',225],['W',270],['NW',315]];
+    directions.forEach(([label,degree])=>{
+      const a=(degree-90)*Math.PI/180;
+      ctx.fillStyle=degree===0?'#ffe39a':'#d9e3ce';ctx.font=`${degree%90===0?'700':'600'} ${degree%90===0?9:6}px Arial`;
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,Math.cos(a)*(r-33),Math.sin(a)*(r-33));
+    });
+
+    const needleAngle=compassNeedleAngle+Math.PI/2;
+    ctx.save();ctx.rotate(needleAngle);
+    ctx.shadowColor='rgba(255,199,82,.85)';ctx.shadowBlur=13;
+    ctx.fillStyle='#f7d477';ctx.strokeStyle='#fff0b5';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(0,-34);ctx.lineTo(5,-3);ctx.lineTo(0,1);ctx.lineTo(-5,-3);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.shadowBlur=0;ctx.fillStyle='#a86c2f';ctx.strokeStyle='#f0c66c';
+    ctx.beginPath();ctx.moveTo(0,31);ctx.lineTo(3,3);ctx.lineTo(0,0);ctx.lineTo(-3,3);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+    const pivot=ctx.createRadialGradient(-1,-2,1,0,0,6);pivot.addColorStop(0,'#fff2bf');pivot.addColorStop(.48,'#d7a747');pivot.addColorStop(1,'#684927');
+    ctx.fillStyle=pivot;ctx.strokeStyle='#fff0bd';ctx.lineWidth=1;ctx.beginPath();ctx.arc(0,0,5,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.restore();
+
+    const panelY=cy+r+8,panelW=174,panelH=31;
+    ctx.save();ctx.fillStyle='rgba(5,30,39,.88)';ctx.strokeStyle='rgba(228,196,124,.65)';ctx.lineWidth=1;
+    roundRect(cx-panelW/2,panelY,panelW,panelH,5);ctx.fill();ctx.stroke();
+    ctx.textBaseline='middle';ctx.textAlign='left';ctx.font='700 7px Arial';ctx.fillStyle='#b9cec0';ctx.fillText('CURRENT',cx-panelW/2+9,panelY+10);
+    ctx.fillStyle='#ffe19a';ctx.font='700 11px Arial';ctx.fillText(`${String(compassCurrentDegrees).padStart(3,'0')}°`,cx-panelW/2+9,panelY+22);
+    ctx.strokeStyle='rgba(224,239,216,.2)';ctx.beginPath();ctx.moveTo(cx,panelY+5);ctx.lineTo(cx,panelY+panelH-5);ctx.stroke();
+    ctx.textAlign='left';ctx.font='700 7px Arial';ctx.fillStyle='#b9cec0';ctx.fillText('TARGET',cx+9,panelY+10);
+    ctx.fillStyle='#f5cb6c';ctx.font='700 11px Arial';ctx.fillText(`${String(compassTargetDegrees).padStart(3,'0')}°`,cx+9,panelY+22);
     ctx.restore();
   }
   function draw(){
@@ -212,7 +264,7 @@
     storms.forEach(drawStorm);targets.forEach(drawTarget);shoals.forEach(drawShoal);
     ripples.forEach(r=>{ctx.save();ctx.strokeStyle=`rgba(244,216,143,${r.a})`;ctx.lineWidth=3;ctx.beginPath();ctx.arc(r.x,r.y,r.r,0,7);ctx.stroke();ctx.restore();});
     particles.forEach(p=>{ctx.save();ctx.globalAlpha=p.a;ctx.fillStyle='#f6edbd';ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();ctx.restore();});
-    drawBoat();drawSextantHud();
+    drawBoat();drawCompassHud();
     ctx.save();ctx.fillStyle='rgba(7,43,50,.78)';ctx.fillRect(W-210,16,194,68);ctx.strokeStyle='rgba(224,239,216,.35)';ctx.strokeRect(W-210,16,194,68);ctx.fillStyle='#dbe8d2';ctx.font='700 10px Arial';ctx.fillText('AZIMUTH ALIGNMENT',W-194,37);ctx.fillStyle='#e98974';ctx.fillRect(W-194,48,162*(1-alignment),8);ctx.fillStyle='#72d5a4';ctx.fillRect(W-194,48,162*alignment,8);ctx.fillStyle='#e8e6c8';ctx.fillText(alignment>.85?'MIRRORS ALIGNED':'ALIGN HORIZON MIRRORS',W-194,72);ctx.restore();
   }
   function loop(now){
