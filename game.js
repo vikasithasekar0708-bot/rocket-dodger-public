@@ -1,4 +1,4 @@
-c(() => {
+(() => {
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
   const $ = id => document.getElementById(id);
@@ -14,6 +14,7 @@ c(() => {
   let running=false, paused=false, ended=false, last=0, elapsed=0, spawnTimer=0, timeLeft=30;
   let keys={left:false,right:false}, obstacles=[], collectibles=[], particles=[], stars=[];
   let coinScore=0,diamondScore=0;
+  let compassNeedleAngle=0, compassCurrentDegrees=0, compassTargetDegrees=0;
   let audioCtx=null, musicTimer=null, musicMuted=false;
 
   function updateHighScore(){
@@ -44,6 +45,7 @@ c(() => {
     obstacles=[]; collectibles=[]; particles=[]; elapsed=0; spawnTimer=0; timeLeft=level===1?30:45;
     coinScore=0;diamondScore=0;if(ui.coins)ui.coins.textContent='0';if(ui.diamonds)ui.diamonds.textContent='0';
     rocket.x=W/2; rocket.y=H-82; rocket.vx=0;
+    compassNeedleAngle=0;updateCompass(0);
     ui.level.textContent=level; ui.score.textContent=score; ui.time.textContent=timeLeft;
   }
   function activateAudio(){
@@ -178,7 +180,25 @@ c(() => {
         ui.score.textContent=score;updateHighScore();
       }else if(c.y>H+40){collectibles.splice(i,1);}
     }
+    updateCompass(dt);
     if(timeLeft<=0){completeLevel();}
+  }
+  function normalizeCompassAngle(angle){return ((angle%(Math.PI*2))+(Math.PI*2))%(Math.PI*2);}
+  function updateCompass(dt){
+    const target=collectibles.reduce((nearest,item)=>{
+      const distance=(item.x-rocket.x)**2+(item.y-rocket.y)**2;
+      return !nearest||distance<nearest.distance?{item,distance}:nearest;
+    },null);
+    const desiredTarget=target
+      ? Math.atan2(target.item.x-rocket.x,rocket.y-target.item.y)
+      : 0;
+    const difference=((desiredTarget-compassTargetDegrees*Math.PI/180+Math.PI*3)%(Math.PI*2))-Math.PI;
+    compassTargetDegrees=normalizeCompassAngle(compassTargetDegrees*Math.PI/180+difference)*180/Math.PI;
+
+    const needleDifference=((rocket.tilt-compassNeedleAngle+Math.PI*3)%(Math.PI*2))-Math.PI;
+    compassNeedleAngle+=needleDifference*Math.min(1,dt*7);
+    compassCurrentDegrees=Math.round(normalizeCompassAngle(compassNeedleAngle)*180/Math.PI)%360;
+    compassTargetDegrees=Math.round(compassTargetDegrees)%360;
   }
   function hardGap(){return level===2?0.18:0;}
   function collides(o){
@@ -222,6 +242,47 @@ c(() => {
     for(const o of obstacles)drawObstacle(o);
     if(!ended||particles.length>0)drawRocket();
     for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx*.016;p.y+=p.vy*.016;p.vy+=120*.016;p.a-=.022;if(p.a<=0){particles.splice(i,1);continue;}ctx.globalAlpha=p.a;ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;
+    drawCompassHud();
+  }
+  function drawCompassHud(){
+    const cx=84,cy=86,r=53,scaleY=(canvas.width/W)/(canvas.height/H);
+    ctx.save();ctx.translate(cx,cy);ctx.scale(1,scaleY);
+    ctx.shadowColor='rgba(0,0,0,.4)';ctx.shadowBlur=15;ctx.shadowOffsetY=5;
+    const face=ctx.createRadialGradient(-15,-20,3,0,0,r+4);face.addColorStop(0,'rgba(28,43,82,.96)');face.addColorStop(1,'rgba(8,13,39,.96)');
+    ctx.fillStyle=face;ctx.beginPath();ctx.arc(0,0,r+4,0,Math.PI*2);ctx.fill();ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+    const rim=ctx.createLinearGradient(-r,-r,r,r);rim.addColorStop(0,'#fff0b0');rim.addColorStop(.45,'#c8943d');rim.addColorStop(.72,'#f8da88');rim.addColorStop(1,'#75522b');
+    ctx.strokeStyle=rim;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(0,0,r+2,0,Math.PI*2);ctx.stroke();
+    ctx.strokeStyle='rgba(255,235,180,.45)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(0,0,r-4,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle='rgba(154,192,255,.07)';ctx.beginPath();ctx.arc(0,0,r-7,0,Math.PI*2);ctx.fill();
+    for(let degree=0;degree<360;degree+=5){
+      const angle=(degree-90)*Math.PI/180,major=degree%30===0,medium=degree%10===0;
+      const inner=r-(major?14:medium?10:6),outer=r-5;
+      ctx.strokeStyle=major?'rgba(255,226,151,.95)':medium?'rgba(216,231,255,.72)':'rgba(216,231,255,.36)';ctx.lineWidth=major?1.4:1;
+      ctx.beginPath();ctx.moveTo(Math.cos(angle)*inner,Math.sin(angle)*inner);ctx.lineTo(Math.cos(angle)*outer,Math.sin(angle)*outer);ctx.stroke();
+      if(major){ctx.fillStyle='rgba(247,228,184,.75)';ctx.font='600 5.5px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(degree).padStart(3,'0'),Math.cos(angle)*(r-19),Math.sin(angle)*(r-19));}
+    }
+    ctx.strokeStyle='rgba(255,215,131,.2)';ctx.beginPath();ctx.arc(0,0,r-25,0,Math.PI*2);ctx.stroke();
+    const points=[['N',0],['NE',45],['E',90],['SE',135],['S',180],['SW',225],['W',270],['NW',315]];
+    points.forEach(([label,degrees])=>{
+      const angle=(degrees-90)*Math.PI/180;ctx.fillStyle=degrees===0?'#ffe39b':'#dce8f8';
+      ctx.font=`${degrees%90===0?'800':'600'} ${degrees%90===0?8:5.5}px Arial`;ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(label,Math.cos(angle)*(r-30),Math.sin(angle)*(r-30));
+    });
+    ctx.save();ctx.rotate(compassNeedleAngle);ctx.shadowColor='rgba(255,194,71,.95)';ctx.shadowBlur=12;
+    ctx.fillStyle='#ffdc78';ctx.strokeStyle='#fff0bb';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,-29);ctx.lineTo(4,-2);ctx.lineTo(0,1);ctx.lineTo(-4,-2);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.shadowBlur=0;ctx.fillStyle='#b87331';ctx.strokeStyle='#f0c46b';ctx.beginPath();ctx.moveTo(0,27);ctx.lineTo(2.5,2);ctx.lineTo(0,0);ctx.lineTo(-2.5,2);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+    const pivot=ctx.createRadialGradient(-1,-2,1,0,0,5);pivot.addColorStop(0,'#fff5cd');pivot.addColorStop(.5,'#e1ae48');pivot.addColorStop(1,'#70451f');
+    ctx.fillStyle=pivot;ctx.strokeStyle='#fff0bf';ctx.lineWidth=1;ctx.beginPath();ctx.arc(0,0,4.5,0,Math.PI*2);ctx.fill();ctx.stroke();
+    const targetAngle=(compassTargetDegrees-90)*Math.PI/180;ctx.fillStyle='#fff1aa';ctx.shadowColor='#ffc955';ctx.shadowBlur=8;
+    ctx.beginPath();ctx.moveTo(Math.cos(targetAngle)*(r+1),Math.sin(targetAngle)*(r+1));ctx.lineTo(Math.cos(targetAngle-.075)*(r-5),Math.sin(targetAngle-.075)*(r-5));ctx.lineTo(Math.cos(targetAngle+.075)*(r-5),Math.sin(targetAngle+.075)*(r-5));ctx.closePath();ctx.fill();ctx.shadowBlur=0;
+    ctx.restore();
+    const panelY=cy+r+7,panelW=158,panelH=29;
+    ctx.save();ctx.fillStyle='rgba(8,13,39,.9)';ctx.strokeStyle='rgba(240,198,107,.62)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.roundRect(cx-panelW/2,panelY,panelW,panelH,5);ctx.fill();ctx.stroke();ctx.textBaseline='middle';ctx.textAlign='left';
+    ctx.font='700 6px Arial';ctx.fillStyle='#9eb3d6';ctx.fillText('COURSE',cx-panelW/2+8,panelY+9);ctx.fillStyle='#ffe29a';ctx.font='700 10px Arial';ctx.fillText(`${String(compassCurrentDegrees).padStart(3,'0')}°`,cx-panelW/2+8,panelY+21);
+    ctx.strokeStyle='rgba(213,226,255,.2)';ctx.beginPath();ctx.moveTo(cx,panelY+4);ctx.lineTo(cx,panelY+panelH-4);ctx.stroke();
+    ctx.textAlign='left';ctx.font='700 6px Arial';ctx.fillStyle='#9eb3d6';ctx.fillText('TARGET',cx+8,panelY+9);ctx.fillStyle='#ffca64';ctx.font='700 10px Arial';ctx.fillText(`${String(compassTargetDegrees).padStart(3,'0')}°`,cx+8,panelY+21);
+    ctx.restore();
   }
   function drawRocket(){
     ctx.save();ctx.translate(rocket.x,rocket.y);ctx.rotate(rocket.tilt);
