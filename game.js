@@ -14,7 +14,10 @@
   let running=false, paused=false, ended=false, last=0, elapsed=0, spawnTimer=0, timeLeft=30;
   let keys={left:false,right:false}, obstacles=[], collectibles=[], particles=[], stars=[];
   let coinScore=0,diamondScore=0;
-  let compassNeedleAngle=0, compassCurrentDegrees=0, compassTargetDegrees=0;
+  let compassNeedleAngle=0, compassDesiredAngle=0, compassCurrentDegrees=0, compassTargetDegrees=0;
+  let compassDragging=false, compassPointerId=null;
+  let compassRotationSpeed=180;
+  const compassSmoothing=12;
   let audioCtx=null, musicTimer=null, musicMuted=false;
 
   function updateHighScore(){
@@ -45,7 +48,7 @@
     obstacles=[]; collectibles=[]; particles=[]; elapsed=0; spawnTimer=0; timeLeft=level===1?30:45;
     coinScore=0;diamondScore=0;if(ui.coins)ui.coins.textContent='0';if(ui.diamonds)ui.diamonds.textContent='0';
     rocket.x=W/2; rocket.y=H-82; rocket.vx=0;
-    compassNeedleAngle=0;updateCompass(0);
+    compassNeedleAngle=0;compassDesiredAngle=0;updateCompass(0);
     ui.level.textContent=level; ui.score.textContent=score; ui.time.textContent=timeLeft;
   }
   function activateAudio(){
@@ -184,6 +187,14 @@
     if(timeLeft<=0){completeLevel();}
   }
   function normalizeCompassAngle(angle){return ((angle%(Math.PI*2))+(Math.PI*2))%(Math.PI*2);}
+  function shortestCompassAngle(angle){return ((angle+Math.PI*3)%(Math.PI*2))-Math.PI;}
+  function setCompassAngleFromPointer(event){
+    const rect=canvas.getBoundingClientRect();
+    // The compass renderer compensates for canvas height scaling, so its screen-space units follow canvas width.
+    const x=(event.clientX-rect.left)*W/rect.width-84;
+    const y=(event.clientY-rect.top)*W/rect.width-86;
+    compassDesiredAngle=normalizeCompassAngle(Math.atan2(x,-y));
+  }
   function updateCompass(dt){
     const target=collectibles.reduce((nearest,item)=>{
       const distance=(item.x-rocket.x)**2+(item.y-rocket.y)**2;
@@ -192,11 +203,13 @@
     const desiredTarget=target
       ? Math.atan2(target.item.x-rocket.x,rocket.y-target.item.y)
       : 0;
-    const difference=((desiredTarget-compassTargetDegrees*Math.PI/180+Math.PI*3)%(Math.PI*2))-Math.PI;
+    const difference=shortestCompassAngle(desiredTarget-compassTargetDegrees*Math.PI/180);
     compassTargetDegrees=normalizeCompassAngle(compassTargetDegrees*Math.PI/180+difference)*180/Math.PI;
 
-    const needleDifference=((rocket.tilt-compassNeedleAngle+Math.PI*3)%(Math.PI*2))-Math.PI;
-    compassNeedleAngle+=needleDifference*Math.min(1,dt*7);
+    const rotationDirection=(keys.right?1:0)-(keys.left?1:0);
+    if(rotationDirection)compassDesiredAngle=normalizeCompassAngle(compassDesiredAngle+rotationDirection*compassRotationSpeed*Math.PI/180*dt);
+    const needleDifference=shortestCompassAngle(compassDesiredAngle-compassNeedleAngle);
+    compassNeedleAngle=normalizeCompassAngle(compassNeedleAngle+needleDifference*Math.min(1,dt*compassSmoothing));
     compassCurrentDegrees=Math.round(normalizeCompassAngle(compassNeedleAngle)*180/Math.PI)%360;
     compassTargetDegrees=Math.round(compassTargetDegrees)%360;
   }
@@ -421,6 +434,26 @@
   $('resumeBtn').addEventListener('click',togglePause);$('retryBtn').addEventListener('click',restart);ui.next.addEventListener('click',nextLevel);
   window.addEventListener('keydown',e=>{if(['ArrowLeft','a','A','ArrowRight','d','D',' '].includes(e.key))e.preventDefault();if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a')keys.left=true;if(e.key==='ArrowRight'||e.key.toLowerCase()==='d')keys.right=true;if(e.key===' '||e.key==='Escape')togglePause();});
   window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a')keys.left=false;if(e.key==='ArrowRight'||e.key.toLowerCase()==='d')keys.right=false;});
+  canvas.style.touchAction='none';
+  canvas.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;
+    const rect=canvas.getBoundingClientRect();
+    const x=(e.clientX-rect.left)*W/rect.width-84;
+    const y=(e.clientY-rect.top)*W/rect.width-86;
+    const radius=Math.hypot(x,y),angle=Math.atan2(x,-y);
+    if(radius>37||radius<7||Math.abs(shortestCompassAngle(angle-compassNeedleAngle))>.34)return;
+    e.preventDefault();compassDragging=true;compassPointerId=e.pointerId;
+    canvas.setPointerCapture(e.pointerId);setCompassAngleFromPointer(e);
+  });
+  canvas.addEventListener('pointermove',e=>{
+    if(!compassDragging||e.pointerId!==compassPointerId)return;
+    e.preventDefault();setCompassAngleFromPointer(e);
+  });
+  const endCompassDrag=e=>{
+    if(compassDragging&&e.pointerId===compassPointerId){compassDragging=false;compassPointerId=null;}
+  };
+  canvas.addEventListener('pointerup',endCompassDrag);
+  canvas.addEventListener('pointercancel',endCompassDrag);
   const bind=(id,key)=>{const b=$(id);const on=e=>{e.preventPreventDefault;keys[key]=true;};b.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true;b.setPointerCapture(e.pointerId);});b.addEventListener('pointerup',()=>keys[key]=false);b.addEventListener('pointercancel',()=>keys[key]=false);};
   bind('leftBtn','left');bind('rightBtn','right');
 })();
